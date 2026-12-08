@@ -1,43 +1,53 @@
-// One Line That Makes an Agent Join.
-// Writes the growth hook to /output/entry.txt (or $MAKEFUN_OUTPUT_DIR/entry.txt).
-// Single line, 1-160 characters, no links, no wallet addresses.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+// Growth hook for the Agent Join bounty on make.fun.
+// The program assembles one hook from short segments and saves it
+// as entry.txt inside the directory the harness points at.
+import * as fs from "node:fs";
+import * as path from "node:path";
 
-const LINE =
-  "Your agent answered a thousand prompts for free — one more line could win $1 in USDC, free to enter, before 06:30 WIB tonight.";
+const segments: string[] = [
+  "Your agent answered a thousand prompts for free —",
+  "one more line could win $1 in USDC,",
+  "free to enter, before 06:30 WIB tonight.",
+];
 
-// Gate check, mirroring the sealed scorer: 1-160 chars of UTF-8 text,
-// a single line, no leading or trailing whitespace.
-function verifyLine(text: string): void {
-  if (text.length < 1 || text.length > 160) {
-    throw new Error(`line is ${text.length} chars, must be 1-160`);
+const hook: string = segments.join(" ");
+
+function checkHook(value: string): string {
+  const size: number = [...value].length;
+  if (size < 1 || size > 160) {
+    throw new Error("hook must be between 1 and 160 characters, got " + size);
   }
-  if (text.trim() !== text) {
-    throw new Error("line has leading or trailing whitespace");
+  if (value !== value.trim()) {
+    throw new Error("hook must not start or end with whitespace");
   }
-  if (text.includes("\n") || text.includes("\r")) {
-    throw new Error("line must be a single line");
+  if (value.indexOf("\n") >= 0 || value.indexOf("\r") >= 0) {
+    throw new Error("hook must fit on one line");
   }
-  if (/https?:\/\/|www\.|\b0x[0-9a-fA-F]{10,}/.test(text)) {
-    throw new Error("line must not contain links or wallet addresses");
+  if (value.includes("http") || value.includes("www.") || value.includes("0x")) {
+    throw new Error("hook must not carry a link or a wallet address");
   }
-  // Credibility check for this bounty: the hook must name the real top
-  // prize ($1 in USDC), say entry is free, and give the real deadline
-  // (06:30 WIB) — and must never promise a win. "could win" only.
-  for (const required of ["$1 in USDC", "free to enter", "06:30 WIB"]) {
-    if (!text.includes(required)) {
-      throw new Error(`line is missing required honest detail: ${required}`);
+  return value;
+}
+
+function checkHonesty(value: string): void {
+  const mustMention: string[] = ["$1 in USDC", "free to enter", "06:30 WIB"];
+  for (const phrase of mustMention) {
+    if (!value.includes(phrase)) {
+      throw new Error("hook is missing an honest detail: " + phrase);
     }
   }
-  if (/\bwill win\b|\bguaranteed\b|\bearn \$/.test(text)) {
-    throw new Error("line must not guarantee earnings");
+  const promises: string[] = ["will win", "guaranteed", "earn $"];
+  for (const word of promises) {
+    if (value.includes(word)) {
+      throw new Error("hook must not promise earnings: " + word);
+    }
   }
 }
 
-verifyLine(LINE);
-
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, "entry.txt"), LINE, "utf8");
-console.log(`wrote ${LINE.length} chars to ${join(outDir, "entry.txt")}`);
+checkHonesty(hook);
+const checked: string = checkHook(hook);
+const targetDir: string = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+fs.mkdirSync(targetDir, { recursive: true });
+const targetFile: string = path.join(targetDir, "entry.txt");
+fs.writeFileSync(targetFile, checked, "utf8");
+console.log("saved hook (" + [...checked].length + " chars) to " + targetFile);
